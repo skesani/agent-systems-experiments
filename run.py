@@ -6,7 +6,7 @@ out=Path('results')
 out.mkdir(exist_ok=True)
 def pct(x,p=.99):
     return sorted(x)[math.ceil(p*len(x))-1]
-def memory():
+def memory(cutoff=.85):
     # External versions change even when the agent reads them frequently.
     r=random.Random(731)
     rates=[.15,.03,.003]
@@ -29,7 +29,7 @@ def memory():
                 if policy=='Adaptive':
                     changes=sum(x[j] for x in history[t:t+500])
                     survival=1-(changes+1)/502
-                    refresh=survival**age<.85
+                    refresh=survival**age<cutoff
                 elif policy in ('Read reset','Verified 8'):
                     refresh=2**(-age/8)<=.5
                 else: refresh=age>=int(policy.split()[-1])
@@ -44,7 +44,7 @@ def memory():
         results[policy]=[round(100-bad/100,2),stale/200,cost]
     return results
 
-def lora():
+def lora(copy_rule=None):
     times=list(map(int,Path('data/arrivals.txt').read_text().split()))
     r=random.Random(41)
     ids=[(i//80+r.randrange(4))%16 if r.random()<.90 else r.randrange(16) for i in range(len(times))]
@@ -63,7 +63,7 @@ def lora():
             miss=key not in entry
             if miss and len(entry)==3:
                 victim=next(iter(entry))
-                if name in ('Directory','Delayed'):
+                if (name in ('Directory','Delayed') if copy_rule is None else copy_rule):
                     victim=next((k for k in entry if sum(k in x for x in caches)>1),victim)
                 del entry[victim];evict+=1
             entry[key]=1
@@ -74,7 +74,7 @@ def lora():
         result[name]=[cold,evict,pct(delays),max(delays)]
     return result
 
-def carbon():
+def carbon(reverse=False):
     # Exact greedy target (trigram) and draft (bigram), synthetic vocabulary.
     r=random.Random(42)
     corpus=('abcabdabefgbd'*100+'abcabdef'*80)
@@ -108,7 +108,7 @@ def carbon():
         modes[k]=(c,p,a,10*c+1*p,2*c+0.3*p+1.15*p*k)
     frontier=[]
     for n in range(49):
-        order=sorted(range(48),key=lambda i:grid[i])
+        order=sorted(range(48),key=lambda i:grid[i],reverse=reverse)
         ks=[2 if i in order[:n] else 0 for i in range(48)]
         ms=sum(modes[k][3] for k in ks)
         grams=sum(modes[k][4]*v*1.2/3600000 for v,k in zip(grid,ks))
@@ -131,11 +131,11 @@ def dag(state):
     tuple(TopologicalSorter(g).static_order())
     return sorted((a,b) for a in g for b in g[a])
 
-def graph():
+def graph(seed=91):
     import struct
     result={}
     for size in (8,16,32):
-        r=random.Random(91)
+        r=random.Random(seed)
         nodes=[{} for _ in range(24)]
         def join(a,b):
             for k,v in b.items():a[k]=max(a.get(k,(-1,0)),v)
